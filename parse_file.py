@@ -2,6 +2,7 @@ import re
 import numpy as np
 import googletrans
 from googletrans import Translator
+from datetime import datetime
 
 
 def get_time(line, prev):
@@ -16,7 +17,7 @@ def get_time(line, prev):
 
 def get_dict(file, encode='utf-8'):
     with open(file, encoding=encode) as f:
-        lines = f.writelines()
+        lines = f.readlines()
 
     dictionary = {}
     for l in lines:
@@ -26,94 +27,127 @@ def get_dict(file, encode='utf-8'):
     return dictionary
 
 
-PATTERN = r'<i>|</i>|[!"#$%&()*+,-./:;<=>?@[\]^_`{|}~0-9]'
-POST_COMPOSED = ["out", "in", "up", "down", "on", "off", "into",
-                 "back", "is", "are", "am"]
-PRE_COMPOSED = ["to"]
-TO_DELETE = ["this", "the", "these", "right", "our", "they", "that", "both",
-             "bad", "dramatic", "been", "don't", "how", "know", "and", "than",
-             "it's", "you"]
+def write_dict(file, updates: dict, encode='utf-8'):
+    with open(file, 'a', encoding=encode) as f:
+        for key, value in updates.items():
+            f.write(key + ', ' + value + '\n')
 
 
-def translate_line(text, dictionary=None, updates: dict = None, src='en', dest='en'):
-    def parse(s: str):
+class LineTranslator:
+    pattern = r'<i>|</i>|[!"#$%&()*+,-./:;<=>?@[\]^_`{|}~0-9]'
+    post_composed = ["out", "in", "up", "down", "on", "off", "into",
+                     "back", "is", "are", "am"]
+    pre_composed = ["to"]
+    to_delete = ["this", "the", "these", "right", "our", "they", "that",
+                 "both", "bad", "dramatic", "been", "don't", "how", "know",
+                 "and", "than", "it's", "you"]
+
+    def __init__(self, dictionary=None, updates=None, src='en', dest='es',
+                 dont_translate=[]):
+        self.dictionary = dictionary
+        self.updates = updates
+        self.src = src
+        self.dest = dest
+        self.translator = Translator()
+        self.dont_translate = dont_translate
+
+    def get_pack(self):
+        return [[1, LineTranslator.post_composed,
+                 lambda arr, x: " ".join(arr[x-1:x+1])],
+                [0, LineTranslator.pre_composed,
+                 lambda arr, x: " ".join(arr[x:x+2])],
+                [0, LineTranslator.to_delete + self.dont_translate,
+                 lambda arr, x: ""]]
+
+    @staticmethod
+    def __parse(s):
         result = s.lower()
         result = result.encode('ascii', 'ignore').decode()
         result = re.sub('\n', " ", result)
-        result = re.sub(PATTERN, '', result)
+        result = re.sub(LineTranslator.pattern, '', result)
         result = re.sub(' +', ' ', result)
         return result.strip()
 
-    words = parse(text).split(" ")
-    translator = Translator()
+    def clean_words(self, words):
+        for j, comp, func in self.get_pack():
+            for i in range(j, len(words)):
+                if words[i] in comp:
+                    words[i] = func(words, i)
 
-    packet = [[1, POST_COMPOSED, lambda arr, x: " ".join(arr[x-1:x+1])],
-              [0, PRE_COMPOSED, lambda arr, x: " ".join(arr[x:x+2])],
-              [0, TO_DELETE.append(dont_translate), lambda arr, x: ""]]
+        for i in range(len(words)):
+            if len(words[i]) < 3:
+                words[i] = ""
 
-    for j, comp, func in packet:
-        for i in range(j, len(words)):
-            if words[i] in comp:
-                words[i] = func(words, i)
+        return np.unique(np.array(words))[1:]
 
-    for i in range(len(words)):
-        if len(words[i]) < 3:
-            words[i] = ""
+    def translate(self, x):
+        return self.translator.translate(x, src=self.src, dest=self.dest).text
 
-    unique = np.unique(np.array(words))[1:]
+    def translate_line(self, text):
+        words = LineTranslator.__parse(text).split(" ")
+        unique = self.clean_words(words)
 
-    result = []
-    for x in unique:
-        try:
-            aux = dictionary.get(x)
+        result = []
+        for x in unique:
+            try:
+                aux = self.dictionary.get(x)
 
-            if aux is None:
-                aux = updates.get(x)
+                if aux is None:
+                    trad = self.translate(x)
+                    self.updates[x] = trad
+                    self.dictionary[x] = trad
 
-            if aux is None:
-                trad = translator.translate(x, src=src, dest=dest).text
-                updates[x] = trad
+                result.append([x, trad if aux is None else aux])
 
-            result.append([x, trad if aux is None else aux])
+            except Exception:
+                result.append([x, "None"])
 
-        except Exception:
-            result.append([x, "None"])
-
-    return result
+        return result
 
 
-def parser(file, output='parsed', encode='utf-8', dic=None):
+def parser(file, output='parsed', encode='utf-8', dic=None, head=-1, tail=0):
     with open(file) as f:
         raw = f.readlines()
 
-    switch = 0
+    file_output = open(output, 'w', encoding=encode)
+    dictionary = get_dict(dic) if dic is not None else None
+    updates = {}
+    translator = LineTranslator(dictionary, updates)
+
     prev = "00:00:00"
-    i = 0
     to_trans = ""
-    f = open(output, 'w', encoding=encode)
+    switch = 0
 
-    if dic != None:
-        dictionary = get_dict(dic)
+    if head == -1:
+        head = len(raw)
 
-    while i < len(raw):
+    for i in range(tail, head):
         if switch == 0:
             switch += 1
         elif switch == 1:
             time, prev = get_time(raw[i], prev)
-            f.write(str(time) + '\n')
+            file_output.write(str(time) + '\n')
             switch += 1
         elif raw[i] != '\n':
             to_trans += raw[i]
         else:
-            for x in translate_line(to_trans):
-                f.write(x[0] + " -> " + x[1] + ", ")
-            f.write('\n')
+            for x in translator.translate_line(to_trans):
+                file_output.write(x[0] + " -> " + x[1] + ", ")
+            file_output.write('\n')
 
             switch = 0
             to_trans = ""
-        i += 1
-    f.close()
+
+    file_output.close()
+
+    if dic is not None:
+        write_dict(dic, updates, encode=encode)
 
 
 if __name__ == "__main__":
-    parser('test.srt', 'test')
+    start_prog = datetime.now()
+
+    parser('subs', 'test', dic='dict')
+
+    end_prog = datetime.now()
+    print(f"Tiempo de traduccion del programa:\n{end_prog - start_prog}")
