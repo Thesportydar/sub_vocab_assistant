@@ -1,32 +1,46 @@
-from matplotlib import pyplot as plt
-from matplotlib.animation import FuncAnimation
 from generator import Generator
-from time import sleep
+import tkinter as tk
 
 class Display:
-    def __init__(self, generator: Generator, escape):
+    def __init__(self, generator: Generator, root:tk.Tk):
         self._gen = generator
-        self._figure, self._ax = plt.subplots()
-        self._osd = []
-        self._escape = escape
-
-        plt.get_current_fig_manager().resize(1920,1080)
-        self._ax.set_xlim(0,25)
-        self._ax.set_ylim(0,25)
+        self._root = root
+        self._columns = root.winfo_width() // generator.get_width()
+        self._rows = root.winfo_height() // generator.get_height()
+        self._osd = [[] for _ in range(self._columns)]
 
     def play(self):
-        self.clear_display()
+        batch = self._gen.gen_batch()
+        self._shift(len(batch))
+
+        for i, x in enumerate(batch):
+            x[0].grid(row=i//self._columns, column=i % self._columns)
+            x[1].place(relx=0.5, rely=0.5, anchor=tk.CENTER)
+            
+            self._osd[i % self._columns].append(x)
+
+        self._root.update()
+
+    def _get_offsets(self, long):
+        result = []
+        for i in range(self._columns):
+            result.append(long // self._columns + int(long % self._columns > i))
+
+        return result
+
+    def _shift(self, long):
+        offsets = self._get_offsets(long)
         
-        for r, t in self._gen.gen_batch():
-            self._osd.append(self._ax.add_patch(r))
-            self._osd.append(self._ax.add_artist(t))
+        for column, off in zip(self._osd, offsets):
+            i = 0
+            while i < len(column):
+                row = column[i][0].grid_info()['row']
+                col = column[i][0].grid_info()['column']
 
-        self._escape()
-
-    def clear_display(self):
-        for x in self._osd:
-            x.remove()
-        self._osd.clear()
-
-    def get_figure(self):
-        return self._figure
+                if row + off < self._rows:
+                    column[i][0].grid(row=row+off, column=col)
+                    i += 1
+                else:
+                    column[i][0].destroy()
+                    column[i][1].destroy()
+                    column.pop(i)

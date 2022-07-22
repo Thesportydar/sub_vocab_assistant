@@ -1,10 +1,9 @@
 from time import sleep
 import keyboard
 from parse_file import get_time
-from matplotlib.animation import FuncAnimation
 from display import Display
 from generator import Generator
-from matplotlib import pyplot as plt
+import tkinter as tk
 
 
 def open_file(file, t):
@@ -32,39 +31,29 @@ def open_file(file, t):
         return subs, times, pos, acc + int(times[pos]) - time
 
 
-class Wait():
-    def __init__(self, times):
-        self._times = times
-        self._index = 1
-
-    def __call__(self):
-        if self._index >= len(self._times):
+def wait(t):
+    while t > 0.2:
+        if keyboard.is_pressed('esc'):
             raise KeyboardInterrupt
-
-        t = self._times[self._index]
-        self._index += 1
-
-        while t > 1:
-            if keyboard.is_pressed('esc'):
-                raise KeyboardInterrupt
-            sleep(1)
-            t -= 1
-        else:
-            sleep(t)
+        sleep(0.2)
+        t -= 0.2
+    else:
+        sleep(t)
 
 
 def main(file, t):
     subs, times, pos, sleep0 = open_file(file, t)
-    gen = Generator(subs)
-    wait = Wait(times)
-    display = Display(gen, wait)
+    root = tk.Tk()
+    root.geometry("800x600")
+    root.title("Subtitle Vocabulary Assistant")
+    root.update()
 
-    def animate(i):
+    gen = Generator(subs, root, wxh=(200, 100))
+    display = Display(gen, root)
+
+    for t in times:
+        wait(t)
         display.play()
-
-    sleep(sleep0)
-    anim = FuncAnimation(display.get_figure(), animate, interval=0)
-    plt.show()
 
 
 if __name__ == "__main__":
