@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subvocab</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23e8b04a'/><text x='16' y='23' font-size='18' text-anchor='middle' font-family='Georgia' fill='%2314161a'>Aa</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">sub<span>vocab</span></div>
+    <div class="episode-picker">
+      <select id="episode-select" aria-label="Episodio"></select>
+      <label class="btn ghost" title="Cargar .srt o .vtt">
+        <input type="file" id="file-input" accept=".srt,.vtt,.txt" hidden>
+        + Subtítulo
+      </label>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button data-tab="live" class="active">En vivo</button>
+      <button data-tab="study">Pre-estudio</button>
+      <button data-tab="mine">Mis palabras</button>
+    </nav>
+  </header>
+
+  <section class="filters" id="filters">
+    <label class="slider">
+      <span>Ocultar palabras más comunes que</span>
+      <input type="range" id="threshold" min="2.5" max="6.5" step="0.1" value="4.5">
+      <output id="threshold-out">4.5</output>
+    </label>
+    <label class="check"><input type="checkbox" id="show-phrasal" checked> phrasal verbs</label>
+    <span class="meta" id="visible-count"></span>
+    <span class="pill" id="trans-status" hidden></span>
+  </section>
+
+  <main>
+    <div id="empty" class="empty" hidden>
+      <h2>Cargá un subtítulo para empezar</h2>
+      <p>Archivo <code>.srt</code> o <code>.vtt</code> en inglés. Se analiza localmente y las palabras difíciles se traducen con Gemini según el contexto.</p>
+      <label class="btn primary"><input type="file" class="file-input-alt" accept=".srt,.vtt,.txt" hidden>Elegir archivo</label>
+    </div>
+
+    <section id="tab-live" class="tab">
+      <div class="transport">
+        <div class="source" role="radiogroup" aria-label="Fuente de tiempo">
+          <button data-source="manual" class="active">Manual</button>
+          <button data-source="vlc">VLC</button>
+          <button data-source="mpv">mpv</button>
+        </div>
+        <div class="clock-row">
+          <input id="clock" class="clock" value="00:00:00.0" spellcheck="false" title="Escribí un tiempo y Enter para saltar">
+          <button id="play" class="btn primary round" title="Play / pausa (espacio)">▶</button>
+        </div>
+        <div class="nudges">
+          <button data-nudge="-5">−5s</button>
+          <button data-nudge="-1">−1s</button>
+          <button data-nudge="-0.5">−½</button>
+          <button data-nudge="0.5">+½</button>
+          <button data-nudge="1">+1s</button>
+          <button data-nudge="5">+5s</button>
+        </div>
+        <div class="player-status meta" id="player-status"></div>
+        <label class="ttl meta">Las tarjetas duran
+          <select id="ttl">
+            <option value="30">30 s</option>
+            <option value="60">1 min</option>
+            <option value="90">1:30</option>
+            <option value="120">2 min</option>
+            <option value="300">5 min</option>
+            <option value="0">siempre</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="lines">
+        <div class="prev-line" id="prev-line"></div>
+        <div class="now-line" id="now-line"></div>
+      </div>
+      <div class="feed" id="feed"></div>
+    </section>
+
+    <section id="tab-study" class="tab" hidden>
+      <div class="study-bar">
+        <input type="search" id="study-search" placeholder="Buscar…">
+        <select id="study-sort">
+          <option value="order">Orden de aparición</option>
+          <option value="hard">Más difíciles primero</option>
+          <option value="count">Más repetidas primero</option>
+        </select>
+      </div>
+      <ol class="study-list" id="study-list"></ol>
+    </section>
+
+    <section id="tab-mine" class="tab" hidden>
+      <div class="study-bar">
+        <input type="search" id="mine-search" placeholder="Buscar…">
+        <select id="mine-filter">
+          <option value="known">Conocidas</option>
+          <option value="ignored">Ignoradas</option>
+        </select>
+      </div>
+      <ul class="mine-list" id="mine-list"></ul>
+    </section>
+  </main>
+
+  <template id="card-tpl">
+    <article class="card">
+      <svg class="snake" aria-hidden="true"><rect pathLength="100" x="1" y="1" rx="10" ry="10"/></svg>
+      <div class="card-head">
+        <span class="word"></span>
+        <span class="surface"></span>
+        <span class="pos"></span>
+      </div>
+      <div class="translation"></div>
+      <div class="card-actions">
+        <button class="known" title="Ya la sé: no mostrarla más">✓ La sé</button>
+        <button class="ignore" title="Ocultar (nombre, ruido, etc.)">Ocultar</button>
+      </div>
+    </article>
+  </template>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
